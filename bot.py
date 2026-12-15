@@ -435,8 +435,7 @@ async def _remove_ignored_channel(interaction: discord.Interaction, channel: dis
     if await _check_if_ignored_channel(guild_id, channel) == False:
         await interaction.response.send_message(f"```This is not an ignored channel```", ephemeral=True)
         return
-
-
+    
     sql = """
     DELETE FROM ignored_channels  WHERE channel_id  = ? AND guild_id = ?
     """
@@ -446,8 +445,8 @@ async def _remove_ignored_channel(interaction: discord.Interaction, channel: dis
         await interaction.response.send_message(f"```The channel with ID: {channel.id} has been removed from the ignored list.```")            
 
 
-@tree.command(name="toggle-reactions", description="You can use this command to toggle between deactivating/activating the bot.")
-async def _deactivate(interaction: discord.Interaction, channel: discord.TextChannel):
+@tree.command(name="deactivate", description="You can use this command to deactivate the bot for this server.")
+async def _deactivate(interaction: discord.Interaction):
     if not interaction.guild_id:
         await interaction.response.send_message(
             "This command can only be used in a server!", ephemeral=True
@@ -462,17 +461,64 @@ async def _deactivate(interaction: discord.Interaction, channel: discord.TextCha
         return
 
     guild_id = str(interaction.guild_id)
-    
 
-    sql = """
-    UPDATE guilds
-    SET bot_is_enabled = ?
-    WHERE guild_id = ?
+    sqlget = """
+    SELECT bot_is_enabled FROM guilds WHERE guild_id = ?
     """
 
-    async with bot.db.execute(sql, (channel.id, guild_id)) as cursor:
+    async with bot.db.execute(sqlget, (guild_id,)) as cursor:
+        bot_is_enabled_data = await cursor.fetchone()
+    if bot_is_enabled_data[0] == False:
+        await interaction.response.send_message(f"```The bot is already deactivated.```", ephemeral=True)
+        return
+    
+    sql = """
+    UPDATE guilds
+    SET bot_is_enabled = FALSE
+    WHERE guild_id = ?
+    """
+    
+    async with bot.db.execute(sql, (guild_id,)) as cursor:
         await bot.db.commit()
-        await interaction.response.send_message(f"```The channel with ID: {channel.id} has been removed from the ignored list.```")            
+        await interaction.response.send_message(f"```The bot has been deactivated in this server.```")
+
+@tree.command(name="activate", description="You can use this command to activate the bot for this server.")
+async def _activate(interaction: discord.Interaction):
+    if not interaction.guild_id:
+        await interaction.response.send_message(
+            "This command can only be used in a server!", ephemeral=True
+        )
+        return
+
+    if not interaction.permissions.administrator:
+        await interaction.response.send_message(
+            "You need **Administrator** permissions to use this command!",
+            ephemeral=True,
+        )
+        return
+
+    guild_id = str(interaction.guild_id)
+
+    sqlget = """
+    SELECT bot_is_enabled FROM guilds WHERE guild_id = ?
+    """
+
+    async with bot.db.execute(sqlget, (guild_id,)) as cursor:
+        bot_is_enabled_data = await cursor.fetchone()
+    if bot_is_enabled_data[0] == True:
+        await interaction.response.send_message(f"```The bot is already activated.```", ephemeral=True)
+        return
+    
+    
+    sql = """
+    UPDATE guilds
+    SET bot_is_enabled = TRUE
+    WHERE guild_id = ?
+    """
+    
+    async with bot.db.execute(sql, (guild_id, )) as cursor:
+        await bot.db.commit()
+        await interaction.response.send_message(f"```The bot has been activated in this server.```")
 
     
 @tree.command(name="version", description="bot version")
